@@ -12,7 +12,7 @@ const authRoutes = require('./routes/auth');
 const { authenticateToken } = require('./middleware/auth');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8080;
 
 // Security middleware
 app.use(helmet({
@@ -34,9 +34,9 @@ app.use(helmet({
 
 app.use(cors({
   origin: [
-    process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
-    'https://192.168.86.36:3000',
-    'https://localhost:3000'
+    process.env.WEBAUTHN_ORIGIN || 'https://localhost:8080',
+    'https://192.168.86.36:8080',
+    'https://localhost:8080'
   ],
   credentials: true
 }));
@@ -92,9 +92,9 @@ try {
 const io = new Server(server, {
   cors: {
     origin: [
-      process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
-      'https://192.168.86.36:3000',
-      'https://localhost:3000'
+      process.env.WEBAUTHN_ORIGIN || 'https://localhost:8080',
+      'https://192.168.86.36:8080',
+      'https://localhost:8080'
     ],
     methods: ['GET', 'POST'],
     credentials: true
