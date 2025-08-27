@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Remote Desktop</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">🔐</span>
+                <h1>Secure Remote Desktop</h1>
+            </div>
+            <p class="subtitle">Access your computer securely from anywhere with Google Titan key authentication</p>
+        </header>
+
+        <main class="main-content">
+            <div class="auth-container" id="authContainer">
+                <div class="auth-tabs">
+                    <button class="tab-button active" data-tab="login">Sign In</button>
+                    <button class="tab-button" data-tab="register">Register</button>
+                </div>
+
+                <div class="tab-content active" id="loginTab">
+                    <form id="loginForm" class="auth-form">
+                        <h2>Sign In</h2>
+                        <p class="form-description">Use your Google Titan security key to sign in securely</p>
+                        
+                        <div class="form-group">
+                            <label for="loginUsername">Username</label>
+                            <input type="text" id="loginUsername" required autocomplete="username">
+                        </div>
+                        
+                        <button type="submit" class="btn-primary">
+                            <span class="btn-icon">🔑</span>
+                            Sign In with Security Key
+                        </button>
+                    </form>
+                </div>
+
+                <div class="tab-content" id="registerTab">
+                    <form id="registerForm" class="auth-form">
+                        <h2>Register</h2>
+                        <p class="form-description">Create an account and register your Google Titan security key</p>
+                        
+                        <div class="form-group">
+                            <label for="registerUsername">Username</label>
+                            <input type="text" id="registerUsername" required autocomplete="username">
+                        </div>
+                        
+                        <button type="submit" class="btn-primary">
+                            <span class="btn-icon">🔐</span>
+                            Register Security Key
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="features">
+                <h3>Why Choose Secure Remote Desktop?</h3>
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <div class="feature-icon">🔒</div>
+                        <h4>Hardware Security</h4>
+                        <p>Google Titan key authentication ensures only you can access your desktop</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">⚡</div>
+                        <h4>Low Latency</h4>
+                        <p>Direct WebRTC connections for minimal delay and smooth interaction</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">📱</div>
+                        <h4>Mobile Friendly</h4>
+                        <p>Access your desktop from your phone, tablet, or any device</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">🛡️</div>
+                        <h4>End-to-End Encrypted</h4>
+                        <p>All communication is encrypted and secure by default</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <div class="status-bar" id="statusBar">
+            <span class="status-text" id="statusText">Ready to connect</span>
+        </div>
+    </div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <p id="loadingText">Connecting to security key...</p>
+    </div>
+
+    <script src="js/auth.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
