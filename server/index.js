@@ -68,6 +68,11 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '../client/index.html'));
 });
 
+// Test page for troubleshooting
+app.get('/test', (req, res) => {
+  res.sendFile(path.join(__dirname, '../client/test.html'));
+});
+
 // Create HTTPS server (required for WebAuthn and screen capture)
 let server;
 try {
@@ -187,7 +192,7 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000); // Check every hour
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, '192.168.86.36', () => {
   console.log(`🚀 Secure Remote Desktop server running on ${server instanceof https.Server ? 'https' : 'http'}://localhost:${PORT}`);
   console.log(`📱 Access from your phone at: https://192.168.86.36:${PORT}`);
   console.log('🔐 Make sure you have your Google Titan key ready for authentication');
