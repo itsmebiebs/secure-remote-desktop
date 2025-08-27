@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebAuthn Test - Security Key Detection</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 16px;
+        }
+        .btn:hover { background: #0056b3; }
+        .btn:disabled { background: #6c757d; cursor: not-allowed; }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        .device-info {
+            background: #e9ecef;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 WebAuthn Security Key Test</h1>
+        <p>This page will help test if your mobile device can detect security keys via NFC, USB, or Bluetooth.</p>
+        
+        <div class="device-info">
+            <h3>📱 Device Information</h3>
+            <p><strong>User Agent:</strong> <span id="userAgent"></span></p>
+            <p><strong>Platform:</strong> <span id="platform"></span></p>
+            <p><strong>WebAuthn Support:</strong> <span id="webauthnSupport"></span></p>
+            <p><strong>HTTPS:</strong> <span id="httpsStatus"></span></p>
+        </div>
+        
+        <div class="status info" id="status">
+            Ready to test security key detection...
+        </div>
+        
+        <div>
+            <button class="btn" onclick="testWebAuthnSupport()">Test WebAuthn Support</button>
+            <button class="btn" onclick="testSecurityKeyDetection()">Test Security Key Detection</button>
+            <button class="btn" onclick="clearLog()">Clear Log</button>
+        </div>
+        
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        let logElement;
+        
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logEntry.className = type;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollTop + 1000;
+        }
+        
+        function clearLog() {
+            logElement.innerHTML = '';
+            log('Log cleared');
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = message;
+            statusElement.className = `status ${type}`;
+        }
+        
+        function testWebAuthnSupport() {
+            log('Testing WebAuthn support...');
+            
+            if (!navigator.credentials) {
+                log('❌ navigator.credentials not supported', 'error');
+                updateStatus('WebAuthn not supported on this device', 'error');
+                return;
+            }
+            
+            if (!navigator.credentials.create) {
+                log('❌ navigator.credentials.create not supported', 'error');
+                updateStatus('WebAuthn create not supported', 'error');
+                return;
+            }
+            
+            if (!navigator.credentials.get) {
+                log('❌ navigator.credentials.get not supported', 'error');
+                updateStatus('WebAuthn get not supported', 'error');
+                return;
+            }
+            
+            log('✅ WebAuthn API is supported', 'success');
+            
+            // Test if we can create a basic challenge
+            try {
+                const challenge = new Uint8Array(32);
+                crypto.getRandomValues(challenge);
+                log('✅ Random challenge generation works', 'success');
+            } catch (error) {
+                log(`❌ Challenge generation failed: ${error.message}`, 'error');
+            }
+            
+            updateStatus('WebAuthn is supported and ready for testing', 'success');
+        }
+        
+        async function testSecurityKeyDetection() {
+            log('Testing security key detection...');
+            updateStatus('Testing security key detection...', 'info');
+            
+            try {
+                // Create a simple test challenge
+                const challenge = new Uint8Array(32);
+                crypto.getRandomValues(challenge);
+                
+                log('📱 Attempting to detect security key...');
+                log('💡 Make sure your Google Titan key is nearby (NFC) or connected (USB)');
+                
+                // Try to create a credential (this should trigger security key detection)
+                const credential = await navigator.credentials.create({
+                    publicKey: {
+                        challenge: challenge,
+                        rp: {
+                            name: 'Test App',
+                            id: window.location.hostname
+                        },
+                        user: {
+                            id: new Uint8Array(16),
+                            name: 'test@example.com',
+                            displayName: 'Test User'
+                        },
+                        pubKeyCredParams: [{
+                            type: 'public-key',
+                            alg: -7 // ES256
+                        }],
+                        authenticatorSelection: {
+                            authenticatorAttachment: 'cross-platform',
+                            userVerification: 'preferred',
+                            requireResidentKey: false
+                        },
+                        timeout: 60000, // 60 seconds
+                        attestation: 'none'
+                    }
+                });
+                
+                log('🎉 Security key detected and credential created!', 'success');
+                log(`Credential ID: ${credential.id}`, 'success');
+                updateStatus('Security key detected successfully!', 'success');
+                
+            } catch (error) {
+                log(`❌ Security key detection failed: ${error.name}`, 'error');
+                log(`Error details: ${error.message}`, 'error');
+                
+                // Provide helpful error messages
+                if (error.name === 'NotAllowedError') {
+                    log('💡 This usually means the user cancelled or the operation timed out', 'warning');
+                    log('💡 Make sure your security key is nearby and ready', 'warning');
+                } else if (error.name === 'NotSupportedError') {
+                    log('💡 Your browser or device may not support the required security key features', 'warning');
+                } else if (error.name === 'SecurityError') {
+                    log('💡 This might be a security policy issue', 'warning');
+                } else if (error.name === 'InvalidStateError') {
+                    log('💡 The security key may already be registered or in use', 'warning');
+                }
+                
+                updateStatus(`Security key detection failed: ${error.name}`, 'error');
+            }
+        }
+        
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', function() {
+            logElement = document.getElementById('log');
+            
+            // Display device information
+            document.getElementById('userAgent').textContent = navigator.userAgent;
+            document.getElementById('platform').textContent = navigator.platform;
+            document.getElementById('webauthnSupport').textContent = navigator.credentials ? 'Yes' : 'No';
+            document.getElementById('httpsStatus').textContent = window.location.protocol === 'https:' ? 'Yes' : 'No';
+            
+            log('Page loaded successfully');
+            log(`Testing on: ${window.location.protocol}//${window.location.host}`);
+            
+            // Auto-test WebAuthn support
+            testWebAuthnSupport();
+        });
+    </script>
+</body>
+</html>

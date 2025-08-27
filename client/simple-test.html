@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Test - Secure Remote Desktop</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 16px;
+        }
+        .btn:hover { background: #0056b3; }
+        .btn:disabled { background: #6c757d; cursor: not-allowed; }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Simple Test Page</h1>
+        <p>This page tests basic functionality without WebAuthn to isolate issues.</p>
+        
+        <div class="status info" id="status">
+            Testing basic functionality...
+        </div>
+        
+        <div>
+            <button class="btn" onclick="testBasicFunctionality()">Test Basic Functions</button>
+            <button class="btn" onclick="testServerConnection()">Test Server Connection</button>
+            <button class="btn" onclick="testWebAuthnSupport()">Test WebAuthn Support</button>
+            <button class="btn" onclick="clearLog()">Clear Log</button>
+        </div>
+        
+        <div class="log" id="log"></div>
+        
+        <hr>
+        <p><strong>Next Steps:</strong></p>
+        <ul>
+            <li>If basic tests pass, try the <a href="/">main app</a></li>
+            <li>If WebAuthn test passes, try the <a href="/webauthn-test">WebAuthn test page</a></li>
+            <li>If all tests pass, the main app should work</li>
+        </ul>
+    </div>
+
+    <script>
+        let logElement;
+        
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logEntry.className = type;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollTop + 1000;
+        }
+        
+        function clearLog() {
+            logElement.innerHTML = '';
+            log('Log cleared');
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = message;
+            statusElement.className = `status ${type}`;
+        }
+        
+        function testBasicFunctionality() {
+            log('Testing basic JavaScript functionality...');
+            
+            try {
+                // Test basic JavaScript
+                const testArray = [1, 2, 3];
+                const doubled = testArray.map(x => x * 2);
+                log(`✅ Basic JavaScript works: ${doubled.join(', ')}`, 'success');
+                
+                // Test DOM manipulation
+                const testElement = document.createElement('div');
+                testElement.textContent = 'Test';
+                document.body.appendChild(testElement);
+                document.body.removeChild(testElement);
+                log('✅ DOM manipulation works', 'success');
+                
+                // Test async/await
+                (async () => {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    log('✅ Async/await works', 'success');
+                })();
+                
+                updateStatus('Basic functionality tests passed!', 'success');
+                
+            } catch (error) {
+                log(`❌ Basic functionality test failed: ${error.message}`, 'error');
+                updateStatus('Basic functionality test failed', 'error');
+            }
+        }
+        
+        async function testServerConnection() {
+            log('Testing server connection...');
+            
+            try {
+                const response = await fetch('/https-test');
+                const data = await response.json();
+                
+                log('✅ Server connection successful', 'success');
+                log(`Server response: ${JSON.stringify(data, null, 2)}`, 'info');
+                updateStatus('Server connection successful!', 'success');
+                
+            } catch (error) {
+                log(`❌ Server connection failed: ${error.message}`, 'error');
+                updateStatus('Server connection failed', 'error');
+            }
+        }
+        
+        function testWebAuthnSupport() {
+            log('Testing WebAuthn support...');
+            
+            if (!navigator.credentials) {
+                log('❌ navigator.credentials not supported', 'error');
+                updateStatus('WebAuthn not supported', 'error');
+                return;
+            }
+            
+            if (!navigator.credentials.create) {
+                log('❌ navigator.credentials.create not supported', 'error');
+                updateStatus('WebAuthn create not supported', 'error');
+                return;
+            }
+            
+            if (!navigator.credentials.get) {
+                log('❌ navigator.credentials.get not supported', 'error');
+                updateStatus('WebAuthn get not supported', 'error');
+                return;
+            }
+            
+            log('✅ WebAuthn API is supported', 'success');
+            log('✅ navigator.credentials.create available', 'success');
+            log('✅ navigator.credentials.get available', 'success');
+            updateStatus('WebAuthn is supported!', 'success');
+        }
+        
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', function() {
+            logElement = document.getElementById('log');
+            log('Page loaded successfully');
+            log(`Testing on: ${window.location.protocol}//${window.location.host}`);
+            
+            // Auto-run basic tests
+            testBasicFunctionality();
+        });
+    </script>
+</body>
+</html>

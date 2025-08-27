@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connection Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; text-align: center; }
+        .success { color: green; font-size: 24px; }
+        .info { color: blue; font-size: 18px; }
+        .error { color: red; font-size: 18px; }
+    </style>
+</head>
+<body>
+    <h1>🔗 Connection Test Page</h1>
+    <div id="status" class="info">Testing connection...</div>
+    <div id="details"></div>
+    
+    <script>
+        const status = document.getElementById('status');
+        const details = document.getElementById('details');
+        
+        // Test basic connectivity
+        status.innerHTML = '✅ Connection successful!';
+        status.className = 'success';
+        
+        details.innerHTML = `
+            <p><strong>Server:</strong> ${window.location.hostname}</p>
+            <p><strong>Port:</strong> ${window.location.port}</p>
+            <p><strong>Protocol:</strong> ${window.location.protocol}</p>
+            <p><strong>Time:</strong> ${new Date().toLocaleString()}</p>
+            <p><strong>User Agent:</strong> ${navigator.userAgent}</p>
+        `;
+        
+        // Test WebRTC support
+        if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+            details.innerHTML += '<p><strong>WebRTC:</strong> ✅ Supported</p>';
+        } else {
+            details.innerHTML += '<p><strong>WebRTC:</strong> ❌ Not supported</p>';
+        }
+        
+        // Test WebAuthn support
+        if (window.PublicKeyCredential) {
+            details.innerHTML += '<p><strong>WebAuthn:</strong> ✅ Supported</p>';
+        } else {
+            details.innerHTML += '<p><strong>WebAuthn:</strong> ❌ Not supported</p>';
+        }
+    </script>
+</body>
+</html>

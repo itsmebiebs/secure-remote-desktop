@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal WebAuthn Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 16px;
+        }
+        .btn:hover { background: #0056b3; }
+        .btn:disabled { background: #6c757d; cursor: not-allowed; }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Minimal WebAuthn Test</h1>
+        <p>This page tests only the basic WebAuthn credential creation without any complex data conversion.</p>
+        
+        <div class="status info" id="status">
+            Ready to test minimal WebAuthn functionality...
+        </div>
+        
+        <div>
+            <button class="btn" onclick="testMinimalWebAuthn()">Test Minimal WebAuthn</button>
+            <button class="btn" onclick="testBase64Conversion()">Test Base64 Conversion</button>
+            <button class="btn" onclick="clearLog()">Clear Log</button>
+        </div>
+        
+        <div class="log" id="log"></div>
+        
+        <hr>
+        <p><strong>What This Tests:</strong></p>
+        <ul>
+            <li>Basic WebAuthn credential creation</li>
+            <li>Simple base64 conversion</li>
+            <li>No server communication</li>
+            <li>No complex data processing</li>
+        </ul>
+    </div>
+
+    <script>
+        let logElement;
+        
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logEntry.className = type;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollTop + 1000;
+        }
+        
+        function clearLog() {
+            logElement.innerHTML = '';
+            log('Log cleared');
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = message;
+            statusElement.className = `status ${type}`;
+        }
+        
+        async function testMinimalWebAuthn() {
+            log('Testing minimal WebAuthn credential creation...');
+            updateStatus('Testing minimal WebAuthn...', 'info');
+            
+            try {
+                // Create a simple test challenge
+                const challenge = new Uint8Array(32);
+                crypto.getRandomValues(challenge);
+                
+                log('✅ Challenge created successfully', 'success');
+                log(`Challenge length: ${challenge.byteLength} bytes`, 'info');
+                
+                // Try to create a credential (this should trigger security key detection)
+                log('📱 Attempting to create credential...');
+                log('💡 Make sure your Google Titan key is nearby (NFC) or connected (USB)');
+                
+                const credential = await navigator.credentials.create({
+                    publicKey: {
+                        challenge: challenge,
+                        rp: {
+                            name: 'Test App',
+                            id: window.location.hostname
+                        },
+                        user: {
+                            id: new Uint8Array(16),
+                            name: 'test@example.com',
+                            displayName: 'Test User'
+                        },
+                        pubKeyCredParams: [{
+                            type: 'public-key',
+                            alg: -7 // ES256
+                        }],
+                        authenticatorSelection: {
+                            authenticatorAttachment: 'cross-platform',
+                            userVerification: 'preferred',
+                            requireResidentKey: false
+                        },
+                        timeout: 60000, // 60 seconds
+                        attestation: 'none'
+                    }
+                });
+                
+                log('🎉 Credential created successfully!', 'success');
+                log(`Credential ID: ${credential.id}`, 'success');
+                log(`Credential type: ${credential.type}`, 'success');
+                log(`Raw ID length: ${credential.rawId.byteLength} bytes`, 'success');
+                
+                // Test base64 conversion on the created credential
+                log('Testing base64 conversion on the created credential...');
+                try {
+                    const rawIdBase64 = arrayBufferToBase64(credential.rawId);
+                    log(`✅ Raw ID base64 conversion successful: ${rawIdBase64.substring(0, 50)}...`, 'success');
+                    
+                    const clientDataBase64 = arrayBufferToBase64(credential.response.clientDataJSON);
+                    log(`✅ Client data base64 conversion successful: ${clientDataBase64.substring(0, 50)}...`, 'success');
+                    
+                    if (credential.response.attestationObject) {
+                        const attestationBase64 = arrayBufferToBase64(credential.response.attestationObject);
+                        log(`✅ Attestation base64 conversion successful: ${attestationBase64.substring(0, 50)}...`, 'success');
+                    }
+                    
+                    updateStatus('All tests passed! WebAuthn is working correctly.', 'success');
+                    
+                } catch (conversionError) {
+                    log(`❌ Base64 conversion failed: ${conversionError.message}`, 'error');
+                    updateStatus('WebAuthn works but base64 conversion fails.', 'warning');
+                }
+                
+            } catch (error) {
+                log(`❌ WebAuthn credential creation failed: ${error.name}`, 'error');
+                log(`Error details: ${error.message}`, 'error');
+                
+                // Provide helpful error messages
+                if (error.name === 'NotAllowedError') {
+                    log('💡 This usually means the user cancelled or the operation timed out', 'warning');
+                    log('💡 Make sure your security key is nearby and ready', 'warning');
+                } else if (error.name === 'NotSupportedError') {
+                    log('💡 Your browser or device may not support the required security key features', 'warning');
+                } else if (error.name === 'SecurityError') {
+                    log('💡 This might be a security policy issue', 'warning');
+                } else if (error.name === 'InvalidStateError') {
+                    log('💡 The security key may already be registered or in use', 'warning');
+                }
+                
+                updateStatus(`WebAuthn test failed: ${error.name}`, 'error');
+            }
+        }
+        
+        function testBase64Conversion() {
+            log('Testing base64 conversion with simple data...');
+            
+            try {
+                // Test with simple data
+                const simpleData = new Uint8Array([1, 2, 3, 4, 5]);
+                const simpleBase64 = arrayBufferToBase64(simpleData);
+                log(`✅ Simple data conversion: ${simpleBase64}`, 'success');
+                
+                // Test with WebAuthn-like data
+                const webauthnData = new Uint8Array(64);
+                crypto.getRandomValues(webauthnData);
+                const webauthnBase64 = arrayBufferToBase64(webauthnData);
+                log(`✅ WebAuthn-like data conversion: ${webauthnBase64.substring(0, 50)}...`, 'success');
+                
+                updateStatus('Base64 conversion tests passed!', 'success');
+                
+            } catch (error) {
+                log(`❌ Base64 conversion test failed: ${error.message}`, 'error');
+                updateStatus('Base64 conversion test failed', 'error');
+            }
+        }
+        
+        function arrayBufferToBase64(arrayBuffer) {
+            try {
+                // Use base64url encoding which is more reliable for WebAuthn data
+                const bytes = new Uint8Array(arrayBuffer);
+                let binary = '';
+                
+                // Convert bytes to binary string
+                for (let i = 0; i < bytes.byteLength; i++) {
+                    binary += String.fromCharCode(bytes[i]);
+                }
+                
+                // Convert to base64url (URL-safe base64)
+                let base64url = btoa(binary);
+                
+                // Make it URL-safe by replacing characters
+                base64url = base64url.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+                
+                return base64url;
+                
+            } catch (error) {
+                console.error('Error converting ArrayBuffer to base64url:', error);
+                throw new Error('Invalid base64url data - conversion failed');
+            }
+        }
+        
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', function() {
+            logElement = document.getElementById('log');
+            log('Page loaded successfully');
+            log(`Testing on: ${window.location.protocol}//${window.location.host}`);
+            log('Ready to test minimal WebAuthn functionality');
+        });
+    </script>
+</body>
+</html>

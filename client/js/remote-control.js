@@ -2,512 +2,542 @@
  * Remote control module for handling mouse, keyboard, and touch input
  */
 class RemoteControl {
-    constructor(webrtcManager) {
-        this.webrtc = webrtcManager;
-        this.isEnabled = false;
-        this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-        this.currentMode = 'pan'; // pan, click, keyboard, zoom
-        this.scale = 1;
-        this.panX = 0;
-        this.panY = 0;
-        
+    constructor() {
+        this.peerConnection = null;
+        this.localStream = null;
+        this.isSharing = false;
+        this.socket = null;
         this.init();
     }
-    
+
     init() {
-        this.setupEventListeners();
-        this.setupMobileControls();
+        console.log('RemoteControl: Initializing...');
+        this.setupSocketConnection();
+        this.bindEvents();
+        console.log('RemoteControl: Initialization complete');
     }
-    
-    setupEventListeners() {
-        const enableBtn = document.getElementById('enableRemoteControl');
-        const canvas = document.getElementById('controlCanvas');
-        const overlay = document.getElementById('remoteControlOverlay');
-        
-        if (enableBtn) {
-            enableBtn.addEventListener('click', () => this.toggleRemoteControl());
-        }
-        
-        if (canvas && overlay) {
-            // Mouse events for desktop
-            canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
-            canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-            canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
-            canvas.addEventListener('wheel', (e) => this.handleWheel(e));
+
+    setupSocketConnection() {
+        try {
+            console.log('RemoteControl: Setting up Socket.IO connection...');
             
-            // Touch events for mobile
-            canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e));
-            canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e));
-            canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e));
-            
-            // Prevent context menu
-            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-        }
-        
-        // Keyboard events
-        document.addEventListener('keydown', (e) => this.handleKeyDown(e));
-        document.addEventListener('keyup', (e) => this.handleKeyUp(e));
-    }
-    
-    setupMobileControls() {
-        if (!this.isMobile) return;
-        
-        const mobileControls = document.getElementById('mobileControls');
-        if (mobileControls) {
-            mobileControls.classList.remove('hidden');
-        }
-        
-        // Mobile control buttons
-        const panBtn = document.getElementById('mobilePanBtn');
-        const clickBtn = document.getElementById('mobileClickBtn');
-        const keyboardBtn = document.getElementById('mobileKeyboardBtn');
-        const zoomBtn = document.getElementById('mobileZoomBtn');
-        
-        if (panBtn) panBtn.addEventListener('click', () => this.setMobileMode('pan'));
-        if (clickBtn) clickBtn.addEventListener('click', () => this.setMobileMode('click'));
-        if (keyboardBtn) keyboardBtn.addEventListener('click', () => this.toggleVirtualKeyboard());
-        if (zoomBtn) zoomBtn.addEventListener('click', () => this.setMobileMode('zoom'));
-    }
-    
-    toggleRemoteControl() {
-        this.isEnabled = !this.isEnabled;
-        
-        const enableBtn = document.getElementById('enableRemoteControl');
-        const overlay = document.getElementById('remoteControlOverlay');
-        
-        if (enableBtn) {
-            enableBtn.textContent = this.isEnabled ? 
-                '🖱️ Disable Remote Control' : 
-                '🖱️ Enable Remote Control';
-            enableBtn.classList.toggle('btn-danger', this.isEnabled);
-            enableBtn.classList.toggle('btn-secondary', !this.isEnabled);
-        }
-        
-        if (overlay) {
-            overlay.classList.toggle('hidden', !this.isEnabled);
-        }
-        
-        if (this.isEnabled) {
-            this.setupCanvas();
-        }
-        
-        console.log('Remote control', this.isEnabled ? 'enabled' : 'disabled');
-    }
-    
-    setupCanvas() {
-        const canvas = document.getElementById('controlCanvas');
-        const videoElement = document.getElementById('remoteVideo');
-        
-        if (!canvas || !videoElement) return;
-        
-        // Match canvas size to video element
-        const rect = videoElement.getBoundingClientRect();
-        canvas.width = rect.width;
-        canvas.height = rect.height;
-        
-        // Setup canvas context for drawing (optional, for visual feedback)
-        this.ctx = canvas.getContext('2d');
-        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    }
-    
-    setMobileMode(mode) {
-        this.currentMode = mode;
-        
-        // Update button states
-        document.querySelectorAll('.mobile-control-btn').forEach(btn => {
-            btn.classList.remove('active');
-        });
-        
-        const activeBtn = document.getElementById(`mobile${mode.charAt(0).toUpperCase() + mode.slice(1)}Btn`);
-        if (activeBtn) {
-            activeBtn.classList.add('active');
-        }
-        
-        // Update cursor style
-        const canvas = document.getElementById('controlCanvas');
-        if (canvas) {
-            const cursors = {
-                pan: 'grab',
-                click: 'pointer',
-                zoom: 'zoom-in'
-            };
-            canvas.style.cursor = cursors[mode] || 'default';
-        }
-    }
-    
-    // Mouse event handlers
-    handleMouseDown(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        const coords = this.getRelativeCoordinates(e);
-        
-        if (this.isMobile && this.currentMode === 'pan') {
-            this.startPan(coords);
-            return;
-        }
-        
-        this.sendControlEvent({
-            type: 'mouse-down',
-            button: e.button,
-            x: coords.x,
-            y: coords.y,
-            timestamp: Date.now()
-        });
-    }
-    
-    handleMouseMove(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        const coords = this.getRelativeCoordinates(e);
-        
-        if (this.isPanning) {
-            this.updatePan(coords);
-            return;
-        }
-        
-        // Throttle mouse move events
-        if (!this.mouseMoveThrottle) {
-            this.mouseMoveThrottle = setTimeout(() => {
-                this.sendControlEvent({
-                    type: 'mouse-move',
-                    x: coords.x,
-                    y: coords.y,
-                    timestamp: Date.now()
-                });
-                this.mouseMoveThrottle = null;
-            }, 16); // ~60fps
-        }
-    }
-    
-    handleMouseUp(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        const coords = this.getRelativeCoordinates(e);
-        
-        if (this.isPanning) {
-            this.endPan();
-            return;
-        }
-        
-        this.sendControlEvent({
-            type: 'mouse-up',
-            button: e.button,
-            x: coords.x,
-            y: coords.y,
-            timestamp: Date.now()
-        });
-    }
-    
-    handleWheel(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        const coords = this.getRelativeCoordinates(e);
-        
-        this.sendControlEvent({
-            type: 'scroll',
-            deltaX: e.deltaX,
-            deltaY: e.deltaY,
-            deltaZ: e.deltaZ,
-            x: coords.x,
-            y: coords.y,
-            timestamp: Date.now()
-        });
-    }
-    
-    // Touch event handlers for mobile
-    handleTouchStart(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        const touch = e.touches[0];
-        const coords = this.getRelativeCoordinates(touch);
-        
-        if (this.currentMode === 'pan') {
-            this.startPan(coords);
-        } else if (this.currentMode === 'click') {
-            this.sendControlEvent({
-                type: 'mouse-down',
-                button: 0,
-                x: coords.x,
-                y: coords.y,
-                timestamp: Date.now()
-            });
-        } else if (this.currentMode === 'zoom') {
-            this.handleZoomStart(e);
-        }
-    }
-    
-    handleTouchMove(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        const touch = e.touches[0];
-        const coords = this.getRelativeCoordinates(touch);
-        
-        if (this.currentMode === 'pan' && this.isPanning) {
-            this.updatePan(coords);
-        } else if (this.currentMode === 'zoom' && e.touches.length === 2) {
-            this.handleZoomMove(e);
-        }
-    }
-    
-    handleTouchEnd(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        e.preventDefault();
-        
-        if (this.isPanning) {
-            this.endPan();
-        } else if (this.currentMode === 'click') {
-            const coords = this.getRelativeCoordinates(e.changedTouches[0]);
-            this.sendControlEvent({
-                type: 'mouse-up',
-                button: 0,
-                x: coords.x,
-                y: coords.y,
-                timestamp: Date.now()
-            });
-        }
-    }
-    
-    // Keyboard event handlers
-    handleKeyDown(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        // Don't capture if user is typing in an input field
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-        
-        // Allow certain keyboard shortcuts for the app itself
-        if (e.ctrlKey || e.metaKey) {
-            const allowedKeys = ['r', 'f', 'i']; // Refresh, fullscreen, devtools
-            if (!allowedKeys.includes(e.key.toLowerCase())) {
-                e.preventDefault();
+            // Check if Socket.IO is available
+            if (typeof io === 'undefined') {
+                console.warn('RemoteControl: Socket.IO not loaded - running in local mode');
+                this.updateStatus('Running in local mode - screen sharing will work locally', 'warning');
+                return;
             }
-        } else {
-            e.preventDefault();
-        }
-        
-        this.sendControlEvent({
-            type: 'key-down',
-            key: e.key,
-            code: e.code,
-            ctrlKey: e.ctrlKey,
-            altKey: e.altKey,
-            shiftKey: e.shiftKey,
-            metaKey: e.metaKey,
-            timestamp: Date.now()
-        });
-    }
-    
-    handleKeyUp(e) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
-        
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-        
-        this.sendControlEvent({
-            type: 'key-up',
-            key: e.key,
-            code: e.code,
-            ctrlKey: e.ctrlKey,
-            altKey: e.altKey,
-            shiftKey: e.shiftKey,
-            metaKey: e.metaKey,
-            timestamp: Date.now()
-        });
-    }
-    
-    // Pan/zoom functionality for mobile
-    startPan(coords) {
-        this.isPanning = true;
-        this.lastPanX = coords.x;
-        this.lastPanY = coords.y;
-        
-        const canvas = document.getElementById('controlCanvas');
-        if (canvas) {
-            canvas.style.cursor = 'grabbing';
-        }
-    }
-    
-    updatePan(coords) {
-        if (!this.isPanning) return;
-        
-        const deltaX = coords.x - this.lastPanX;
-        const deltaY = coords.y - this.lastPanY;
-        
-        this.panX += deltaX;
-        this.panY += deltaY;
-        
-        this.lastPanX = coords.x;
-        this.lastPanY = coords.y;
-        
-        // Apply pan transform to video
-        const videoElement = document.getElementById('remoteVideo');
-        if (videoElement) {
-            videoElement.style.transform = `scale(${this.scale}) translate(${this.panX}px, ${this.panY}px)`;
-        }
-    }
-    
-    endPan() {
-        this.isPanning = false;
-        
-        const canvas = document.getElementById('controlCanvas');
-        if (canvas) {
-            canvas.style.cursor = 'grab';
-        }
-    }
-    
-    handleZoomStart(e) {
-        if (e.touches.length === 2) {
-            const touch1 = e.touches[0];
-            const touch2 = e.touches[1];
-            this.initialPinchDistance = Math.hypot(
-                touch2.clientX - touch1.clientX,
-                touch2.clientY - touch1.clientY
-            );
-            this.initialScale = this.scale;
-        }
-    }
-    
-    handleZoomMove(e) {
-        if (e.touches.length === 2) {
-            const touch1 = e.touches[0];
-            const touch2 = e.touches[1];
-            const currentDistance = Math.hypot(
-                touch2.clientX - touch1.clientX,
-                touch2.clientY - touch1.clientY
-            );
+
+            // Connect to Socket.IO server with username
+            const username = this.getCurrentUsername();
+            console.log('RemoteControl: Connecting as user:', username);
             
-            const scaleChange = currentDistance / this.initialPinchDistance;
-            this.scale = Math.max(0.5, Math.min(3, this.initialScale * scaleChange));
-            
-            const videoElement = document.getElementById('remoteVideo');
-            if (videoElement) {
-                videoElement.style.transform = `scale(${this.scale}) translate(${this.panX}px, ${this.panY}px)`;
-            }
-        }
-    }
-    
-    // Virtual keyboard for mobile
-    toggleVirtualKeyboard() {
-        const keyboard = document.getElementById('virtualKeyboard');
-        if (!keyboard) {
-            this.createVirtualKeyboard();
-            return;
-        }
-        
-        keyboard.classList.toggle('hidden');
-    }
-    
-    createVirtualKeyboard() {
-        const keyboard = document.getElementById('virtualKeyboard');
-        if (!keyboard) return;
-        
-        const keys = [
-            ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
-            ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
-            ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
-            ['z', 'x', 'c', 'v', 'b', 'n', 'm', 'Backspace'],
-            ['Space', 'Enter', 'Tab', 'Ctrl', 'Alt']
-        ];
-        
-        const keysContainer = keyboard.querySelector('.keyboard-keys');
-        keysContainer.innerHTML = '';
-        
-        keys.forEach(row => {
-            row.forEach(key => {
-                const button = document.createElement('button');
-                button.className = 'keyboard-key';
-                button.textContent = key;
-                
-                if (key === 'Space' || key === 'Backspace') {
-                    button.classList.add('wide');
+            this.socket = io({
+                auth: {
+                    username: username
                 }
-                
-                button.addEventListener('click', () => {
-                    this.handleVirtualKeyPress(key);
-                });
-                
-                keysContainer.appendChild(button);
             });
-        });
-        
-        // Close button
-        const closeBtn = keyboard.querySelector('#closeKeyboard');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                keyboard.classList.add('hidden');
+            
+            this.socket.on('connect', () => {
+                console.log('RemoteControl: Connected to server as:', username);
+                this.updateStatus('Connected to remote control server', 'success');
             });
+
+            this.socket.on('disconnect', () => {
+                console.log('RemoteControl: Disconnected from server');
+                this.updateStatus('Disconnected from server', 'warning');
+            });
+
+            this.socket.on('connect_error', (error) => {
+                console.error('RemoteControl: Connection error:', error);
+                this.updateStatus('Connection failed: ' + error.message, 'error');
+            });
+
+            // Handle WebRTC signaling
+            this.socket.on('webrtc-offer', async (data) => {
+                console.log('RemoteControl: Received WebRTC offer:', data);
+                await this.handleOffer(data.offer);
+            });
+
+            this.socket.on('webrtc-answer', async (data) => {
+                console.log('RemoteControl: Received WebRTC answer:', data);
+                await this.handleAnswer(data.answer);
+            });
+
+            this.socket.on('webrtc-ice-candidate', (data) => {
+                console.log('RemoteControl: Received ICE candidate:', data);
+                this.handleIceCandidate(data.candidate);
+            });
+
+        } catch (error) {
+            console.error('RemoteControl: Socket.IO setup failed:', error);
+            this.updateStatus('Socket.IO setup failed: ' + error.message, 'error');
         }
-        
-        keyboard.classList.remove('hidden');
     }
-    
-    handleVirtualKeyPress(key) {
-        if (!this.isEnabled || !this.webrtc.dataChannel) return;
+
+    getCurrentUsername() {
+        // Get username from the auth manager
+        if (window.authManager && window.authManager.currentUser) {
+            return window.authManager.currentUser.username;
+        }
+        return 'anonymous';
+    }
+
+    bindEvents() {
+        console.log('RemoteControl: Binding events...');
         
-        let keyCode = key;
-        if (key === 'Space') keyCode = ' ';
-        if (key === 'Backspace') keyCode = 'Backspace';
-        if (key === 'Enter') keyCode = 'Enter';
-        if (key === 'Tab') keyCode = 'Tab';
+        // Bind remote control button events
+        const startShareBtn = document.getElementById('startShareBtn');
+        if (startShareBtn) {
+            console.log('RemoteControl: Found startShareBtn, binding click event');
+            startShareBtn.addEventListener('click', () => {
+                console.log('RemoteControl: Start Screen Share clicked!');
+                this.startScreenShare();
+            });
+        } else {
+            console.error('RemoteControl: startShareBtn not found!');
+        }
+
+        const stopShareBtn = document.getElementById('stopShareBtn');
+        if (stopShareBtn) {
+            console.log('RemoteControl: Found stopShareBtn, binding click event');
+            stopShareBtn.addEventListener('click', () => {
+                console.log('RemoteControl: Stop Screen Share clicked!');
+                this.stopScreenShare();
+            });
+        } else {
+            console.error('RemoteControl: stopShareBtn not found!');
+        }
+
+        const screenshotBtn = document.getElementById('screenshotBtn');
+        if (screenshotBtn) {
+            console.log('RemoteControl: Found screenshotBtn, binding click event');
+            screenshotBtn.addEventListener('click', () => {
+                console.log('RemoteControl: Take Screenshot clicked!');
+                this.takeScreenshot();
+            });
+        } else {
+            console.error('RemoteControl: screenshotBtn not found!');
+        }
+
+        const lockBtn = document.getElementById('lockBtn');
+        if (lockBtn) {
+            console.log('RemoteControl: Found lockBtn, binding click event');
+            lockBtn.addEventListener('click', () => {
+                console.log('RemoteControl: Lock Computer clicked!');
+                this.lockComputer();
+            });
+        } else {
+            console.error('RemoteControl: lockBtn not found!');
+        }
+
+        console.log('RemoteControl: Event binding complete');
+    }
+
+    async startScreenShare() {
+        try {
+            console.log('RemoteControl: Starting screen share...');
+            this.updateStatus('Starting screen share...', 'info');
+
+            // Check if we're on mobile (where getDisplayMedia isn't supported)
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            
+            if (isMobile) {
+                console.log('RemoteControl: Mobile device detected - using server-side capture');
+                await this.startServerSideScreenShare();
+            } else {
+                // Desktop browser - use getDisplayMedia
+                await this.startClientSideScreenShare();
+            }
+
+        } catch (error) {
+            console.error('RemoteControl: Screen share failed:', error);
+            this.updateStatus(`Screen share failed: ${error.message}`, 'error');
+        }
+    }
+
+    async startServerSideScreenShare() {
+        try {
+            console.log('RemoteControl: Starting server-side screen capture...');
+            this.updateStatus('Starting server-side screen capture...', 'info');
+
+            // Start the screen capture service on the server
+            const response = await fetch('/remote/start-capture', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to start server-side capture');
+            }
+
+            const result = await response.json();
+            console.log('RemoteControl: Server-side capture started:', result);
+            
+            // Start polling for screen updates
+            this.startScreenPolling();
+            
+            this.isSharing = true;
+            this.updateScreenPreview();
+            this.updateControlButtons();
+            
+            this.updateStatus('Server-side screen capture active', 'success');
+
+        } catch (error) {
+            console.error('RemoteControl: Server-side capture failed:', error);
+            this.updateStatus(`Server-side capture failed: ${error.message}`, 'error');
+        }
+    }
+
+    async startClientSideScreenShare() {
+        try {
+            console.log('RemoteControl: Starting client-side screen capture...');
+            
+            // Check if getDisplayMedia is supported
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                throw new Error('Screen sharing not supported in this browser');
+            }
+
+            console.log('RemoteControl: Requesting screen capture permission...');
+            
+            // Get screen capture stream
+            this.localStream = await navigator.mediaDevices.getDisplayMedia({
+                video: {
+                    cursor: 'always',
+                    displaySurface: 'monitor'
+                },
+                audio: false
+            });
+
+            console.log('RemoteControl: Screen capture started successfully:', this.localStream);
+            this.updateStatus('Screen capture active', 'success');
+
+            // Display the local stream
+            this.displayLocalStream(this.localStream);
+            this.isSharing = true;
+            this.updateScreenPreview();
+            this.updateControlButtons();
+
+            // Handle stream end
+            this.localStream.getVideoTracks()[0].onended = () => {
+                console.log('RemoteControl: Screen capture ended by user');
+                this.stopScreenShare();
+            };
+
+        } catch (error) {
+            console.error('RemoteControl: Client-side capture failed:', error);
+            throw error; // Re-throw to be handled by the main method
+        }
+    }
+
+    startScreenPolling() {
+        console.log('RemoteControl: Starting screen polling...');
         
-        // Send key down and up events
-        this.sendControlEvent({
-            type: 'key-down',
-            key: keyCode,
-            timestamp: Date.now()
-        });
+        // Poll for screen updates every 1000ms (1 FPS) to avoid rate limiting
+        this.screenPollInterval = setInterval(async () => {
+            try {
+                console.log('RemoteControl: Requesting screen frame...');
+                const response = await fetch('/remote/screen-frame');
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    if (data.success && data.imageData) {
+                        console.log('RemoteControl: Received base64 image data, size:', data.size, 'bytes');
+                        this.updateScreenPreviewWithBase64(data.imageData);
+                    } else {
+                        console.error('RemoteControl: Invalid response format:', data);
+                        this.updateStatus('Invalid image data received', 'error');
+                    }
+                    
+                } else if (response.status === 429) {
+                    // Rate limited - wait longer
+                    console.log('RemoteControl: Rate limited, waiting...');
+                    this.updateStatus('Rate limited - waiting...', 'warning');
+                } else {
+                    console.error('RemoteControl: Screen frame request failed:', response.status);
+                    this.updateStatus(`Screen frame failed: ${response.status}`, 'error');
+                }
+            } catch (error) {
+                console.error('RemoteControl: Screen polling error:', error);
+                this.updateStatus(`Polling error: ${error.message}`, 'error');
+            }
+        }, 1000); // Changed from 100ms to 1000ms
+    }
+
+    updateScreenPreviewWithBase64(base64DataUrl) {
+        const screenPreview = document.getElementById('screenPreview');
+        if (screenPreview) {
+            console.log('RemoteControl: Updating screen preview with base64 image');
+            
+            // Clear the preview area
+            screenPreview.innerHTML = '';
+            
+            // Create image element to show the screen
+            const img = document.createElement('img');
+            img.src = base64DataUrl;
+            img.style.width = '100%';
+            img.style.height = '100%';
+            img.style.objectFit = 'contain';
+            img.style.border = '1px solid #ccc';
+            img.style.backgroundColor = '#f0f0f0';
+            
+            // Add error handling
+            img.onerror = () => {
+                console.error('RemoteControl: Failed to load base64 image');
+                screenPreview.innerHTML = '<div style="color: red; padding: 20px;">Failed to load screen image</div>';
+            };
+            
+            // Add load success handling
+            img.onload = () => {
+                console.log('RemoteControl: Base64 screen image loaded successfully');
+                this.updateStatus('Screen updated', 'success');
+            };
+            
+            screenPreview.appendChild(img);
+            
+            // Update status
+            this.updateStatus('Screen updated', 'success');
+        } else {
+            console.error('RemoteControl: Screen preview element not found');
+        }
+    }
+
+    async stopScreenShare() {
+        try {
+            console.log('RemoteControl: Stopping screen share...');
+            
+            // Stop screen polling if active
+            if (this.screenPollInterval) {
+                clearInterval(this.screenPollInterval);
+                this.screenPollInterval = null;
+                console.log('RemoteControl: Screen polling stopped');
+            }
+            
+            if (this.localStream) {
+                this.localStream.getTracks().forEach(track => track.stop());
+                this.localStream = null;
+            }
+
+            if (this.peerConnection) {
+                this.peerConnection.close();
+                this.peerConnection = null;
+            }
+
+            this.isSharing = false;
+            this.updateStatus('Screen share stopped', 'info');
+            this.updateScreenPreview();
+            this.updateControlButtons();
+
+        } catch (error) {
+            console.error('RemoteControl: Error stopping screen share:', error);
+        }
+    }
+
+    async handleOffer(offer) {
+        try {
+            console.log('Received offer:', offer);
+            
+            // Create peer connection for receiving
+            this.peerConnection = new RTCPeerConnection({
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' }
+                ]
+            });
+
+            // Handle incoming stream
+            this.peerConnection.ontrack = (event) => {
+                console.log('Received remote stream:', event.streams[0]);
+                this.displayRemoteStream(event.streams[0]);
+            };
+
+            // Set remote description
+            await this.peerConnection.setRemoteDescription(offer);
+            
+            // Create and send answer
+            const answer = await this.peerConnection.createAnswer();
+            await this.peerConnection.setLocalDescription(answer);
+            
+            this.socket.emit('answer', answer);
+
+        } catch (error) {
+            console.error('Error handling offer:', error);
+        }
+    }
+
+    handleIceCandidate(candidate) {
+        if (this.peerConnection) {
+            this.peerConnection.addIceCandidate(candidate);
+        }
+    }
+
+    async handleAnswer(answer) {
+        try {
+            if (this.peerConnection) {
+                await this.peerConnection.setRemoteDescription(answer);
+                console.log('Remote description set successfully');
+            }
+        } catch (error) {
+            console.error('Error handling answer:', error);
+        }
+    }
+
+    displayRemoteStream(stream) {
+        const screenPreview = document.getElementById('screenPreview');
+        if (screenPreview) {
+            // Clear the preview area
+            screenPreview.innerHTML = '';
+            
+            // Create video element
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.autoplay = true;
+            video.controls = false;
+            video.style.width = '100%';
+            video.style.height = '100%';
+            video.style.objectFit = 'contain';
+            
+            screenPreview.appendChild(video);
+        }
+    }
+
+    displayLocalStream(stream) {
+        const screenPreview = document.getElementById('screenPreview');
+        if (screenPreview) {
+            // Clear the preview area
+            screenPreview.innerHTML = '';
+            
+            // Create video element to show the local stream
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.autoplay = true;
+            video.controls = false;
+            video.style.width = '100%';
+            video.style.height = '100%';
+            video.style.objectFit = 'contain';
+            
+            screenPreview.appendChild(video);
+            
+            console.log('RemoteControl: Local stream displayed in preview');
+        }
+    }
+
+    updateScreenPreview() {
+        const screenPreview = document.getElementById('screenPreview');
+        if (screenPreview) {
+            if (this.isSharing) {
+                screenPreview.innerHTML = `
+                    <div style="text-align: center; padding: 20px;">
+                        <div style="font-size: 48px; margin-bottom: 10px;">📺</div>
+                        <div>Screen sharing active</div>
+                        <div style="font-size: 12px; margin-top: 10px; opacity: 0.7;">
+                            Your screen is being shared
+                        </div>
+                    </div>
+                `;
+            } else {
+                screenPreview.innerHTML = `
+                    <div style="text-align: center; padding: 20px;">
+                        <div style="font-size: 48px; margin-bottom: 10px;">🖥️</div>
+                        <div>Click "Start Screen Share" to begin</div>
+                        <div style="font-size: 12px; margin-top: 10px; opacity: 0.7;">
+                            Share your screen securely
+                        </div>
+                    </div>
+                `;
+            }
+        }
+    }
+
+    updateControlButtons() {
+        const startShareBtn = document.getElementById('startShareBtn');
+        const stopShareBtn = document.getElementById('stopShareBtn');
         
+        if (startShareBtn && stopShareBtn) {
+            if (this.isSharing) {
+                startShareBtn.style.display = 'none';
+                stopShareBtn.style.display = 'inline-block';
+            } else {
+                startShareBtn.style.display = 'inline-block';
+                stopShareBtn.style.display = 'none';
+            }
+        }
+    }
+
+    async takeScreenshot() {
+        try {
+            this.updateStatus('Taking screenshot...', 'info');
+            
+            // Send screenshot command to server
+            const response = await fetch('/remote/screenshot', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            if (response.ok) {
+                const result = await response.json();
+                this.updateStatus(`Screenshot saved: ${result.filename}`, 'success');
+            } else {
+                throw new Error('Failed to take screenshot');
+            }
+            
+        } catch (error) {
+            console.error('Screenshot failed:', error);
+            this.updateStatus(`Screenshot failed: ${error.message}`, 'error');
+        }
+    }
+
+    async lockComputer() {
+        try {
+            this.updateStatus('Locking computer...', 'info');
+            
+            // Send lock command to server
+            const response = await fetch('/remote/lock', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            if (response.ok) {
+                this.updateStatus('Computer locked successfully!', 'success');
+            } else {
+                throw new Error('Failed to lock computer');
+            }
+            
+        } catch (error) {
+            console.error('Lock failed:', error);
+            this.updateStatus(`Lock failed: ${error.message}`, 'error');
+        }
+    }
+
+    updateStatus(message, type = 'info') {
+        // Create or update status message
+        let statusElement = document.getElementById('status');
+        if (!statusElement) {
+            statusElement = document.createElement('div');
+            statusElement.id = 'status';
+            statusElement.className = 'status';
+            document.body.appendChild(statusElement);
+        }
+
+        statusElement.textContent = message;
+        statusElement.className = `status ${type}`;
+        statusElement.classList.remove('hidden');
+
+        // Auto-hide after 5 seconds
         setTimeout(() => {
-            this.sendControlEvent({
-                type: 'key-up',
-                key: keyCode,
-                timestamp: Date.now()
-            });
-        }, 50);
-    }
-    
-    // Utility methods
-    getRelativeCoordinates(event) {
-        const canvas = document.getElementById('controlCanvas');
-        const rect = canvas.getBoundingClientRect();
-        
-        return {
-            x: (event.clientX - rect.left) / rect.width,
-            y: (event.clientY - rect.top) / rect.height
-        };
-    }
-    
-    sendControlEvent(event) {
-        if (this.webrtc.dataChannel && this.webrtc.dataChannel.readyState === 'open') {
-            this.webrtc.dataChannel.send(JSON.stringify(event));
-        }
-    }
-    
-    resetTransform() {
-        this.scale = 1;
-        this.panX = 0;
-        this.panY = 0;
-        
-        const videoElement = document.getElementById('remoteVideo');
-        if (videoElement) {
-            videoElement.style.transform = '';
-        }
+            statusElement.classList.add('hidden');
+        }, 5000);
     }
 }
 
 // Initialize remote control when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-    // Wait for WebRTC manager to be available
-    const initRemoteControl = () => {
-        if (window.webrtc) {
-            window.remoteControl = new RemoteControl(window.webrtc);
-        } else {
-            setTimeout(initRemoteControl, 100);
-        }
-    };
-    initRemoteControl();
+    window.remoteControl = new RemoteControl();
 });
