@@ -192,7 +192,7 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000); // Check every hour
 
-server.listen(PORT, '192.168.86.36', () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Secure Remote Desktop server running on ${server instanceof https.Server ? 'https' : 'http'}://localhost:${PORT}`);
   console.log(`📱 Access from your phone at: https://192.168.86.36:${PORT}`);
   console.log('🔐 Make sure you have your Google Titan key ready for authentication');
