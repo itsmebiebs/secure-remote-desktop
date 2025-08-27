@@ -33,7 +33,11 @@ app.use(helmet({
 }));
 
 app.use(cors({
-  origin: process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
+  origin: [
+    process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
+    'https://192.168.86.36:3000',
+    'https://localhost:3000'
+  ],
   credentials: true
 }));
 
@@ -82,7 +86,11 @@ try {
 // Socket.IO for real-time communication
 const io = new Server(server, {
   cors: {
-    origin: process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
+    origin: [
+      process.env.WEBAUTHN_ORIGIN || 'https://localhost:3000',
+      'https://192.168.86.36:3000',
+      'https://localhost:3000'
+    ],
     methods: ['GET', 'POST'],
     credentials: true
   }
@@ -179,8 +187,8 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000); // Check every hour
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Secure Remote Desktop server running on ${server instanceof https.Server ? 'https' : 'http'}://localhost:${PORT}`);
-  console.log('📱 Access from your phone at the same URL');
+  console.log(`📱 Access from your phone at: https://192.168.86.36:${PORT}`);
   console.log('🔐 Make sure you have your Google Titan key ready for authentication');
 });
